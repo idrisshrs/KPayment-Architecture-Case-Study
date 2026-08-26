@@ -1,199 +1,115 @@
-# KPayment — Architecture Case Study
+# KPayment - Architecture Case Study
 
-> **Confidentiality notice:** No proprietary source code in this repo. Documents infrastructure work done during an 8-week internship at [Kobenzo Wallet](https://kobenzo.co), a French fintech running a live crypto exchange app. Published with supervisor knowledge.
+> Public case study of work completed during an 8-week internship at Kobenzo Wallet (April-June 2026). No proprietary application source code is published in this repository.
+
+## Context
+
+K-Payment was an existing mobile cryptocurrency application with a React Native frontend and a Ruby on Rails backend. My internship work focused on adding an independent market-analysis service, restoring a usable local development environment, migrating/stabilising infrastructure and helping prepare the application for Android distribution.
+
+This repository documents the architecture and the work at a high level. It is intentionally not an operational runbook and does not expose credentials, private configuration, production URLs or proprietary code.
+
+## Main Contributions
+
+### 1. FastAPI market-analysis service
+
+I developed and integrated a Python/FastAPI service used by the Rails backend to produce market-analysis signals.
+
+The service combined:
+
+- public market data from Binance;
+- technical indicators including RSI, MACD and Bollinger Bands;
+- RSS-based cryptocurrency news analysis;
+- a combined signal and confidence score;
+- JSON responses consumed by the main backend.
+
+A key architectural constraint was to keep the service independent from the application database. Rails remained responsible for authentication, business logic and persistence.
+
+### 2. Service integration
+
+The production request flow was:
+
+```text
+React Native mobile app
+        |
+        v
+Ruby on Rails API
+  - authentication
+  - business logic
+  - persistence
+        |
+        v
+FastAPI analysis service
+  - market data
+  - indicators
+  - RSS analysis
+        |
+        v
+Ruby on Rails API
+  - formats response
+  - stores application data when required
+        |
+        v
+React Native mobile app
+```
+
+FastAPI did **not** connect directly to PostgreSQL.
+
+### 3. Infrastructure migration and stabilisation
+
+I contributed to moving the application stack away from an unusable legacy AWS setup and restoring a deployable environment on Render.
+
+The final internship environment included:
+
+- Rails backend deployed on Render;
+- FastAPI service deployed separately;
+- PostgreSQL database migrated to Render;
+- environment configuration restored;
+- reproducible local backend setup using Docker;
+- database import/migrations validated;
+- application/backend integration tested.
+
+### 4. Application and Android work
+
+Beyond the backend service, the internship involved work across the existing React Native application and deployment chain, including:
+
+- integration of the market-analysis feature in the mobile application;
+- debugging dependency/build issues in the legacy React Native project;
+- authentication and frontend/backend integration troubleshooting;
+- analysis-history integration;
+- third-party integration work;
+- multilingual application work;
+- Android build and Play Console preparation.
+
+## Technology Stack
+
+```text
+Mobile       React Native
+Backend      Ruby on Rails
+AI service   Python · FastAPI
+Database     PostgreSQL
+Data         Binance public API · pandas-ta · RSS feeds
+Infra        Render · Docker · Git/GitHub
+Auth         JWT-based application authentication
+```
+
+## What I Learned
+
+This internship gave me practical experience working inside an existing application rather than starting from a blank project. The main challenges were understanding legacy architecture, integrating a new service without bypassing the main backend, restoring broken development/deployment paths, debugging across several technologies and validating changes in a real application environment.
+
+## Scope and Confidentiality
+
+This case study intentionally excludes:
+
+- proprietary source code;
+- credentials and API secrets;
+- private database contents;
+- internal production URLs;
+- customer/user data;
+- detailed operational access procedures.
+
+The goal is to demonstrate the technical scope of the internship without reproducing Kobenzo's private application repository.
 
 ---
 
-## What this is
-
-8-week internship at Kobenzo Wallet (April–June 2026). Three deliverables:
-
-1. **AI module** — built a market prediction microservice with no paid external API dependency
-2. **Cloud migration** — migrated the full production stack from a dead AWS setup to Render
-3. **Production stabilisation** — containerised the legacy backend, fixed 13 dependency conflicts, set up reproducible local dev
-
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                  K-Payment Production                   │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│  [React Native App]  ←──JWT Auth──→  [Rails 6.1 API]   │
-│       (TypeScript)                    (Ruby on Rails)   │
-│                               │                         │
-│                               ↓                         │
-│                    [FastAPI AI Service]                  │
-│                      (Python 3.x)                       │
-│                               │                         │
-│                               ↓                         │
-│                   [PostgreSQL 15 Database]               │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
-
-**Prediction request flow:**
-```
-Mobile App → POST /api/v1/predict?symbol=BTC
-    → Rails validates JWT
-    → Rails proxies to FastAPI
-    → FastAPI fetches Binance OHLCV (pandas-ta)
-    → FastAPI computes RSI, MACD, Bollinger Bands
-    → FastAPI scrapes CoinDesk/CoinTelegraph RSS, scores sentiment
-    → Combined signal + confidence score returned to Rails
-    → Rails formats + sends to app
-    → App displays prediction popup with legal disclaimer
-```
-
----
-
-## AI Module — FastAPI Prediction Microservice
-
-**Constraint:** zero paid external APIs, full data privacy. No OpenAI, no Anthropic, nothing.
-
-**What I built:**
-
-| Component | Implementation |
-|---|---|
-| Technical indicators | `pandas-ta` — RSI (14), MACD (12/26/9), Bollinger Bands (20) |
-| Market data | Binance public API (no auth, no cost) |
-| Macro sentiment | RSS scraper — CoinDesk + CoinTelegraph, keyword scoring |
-| Signal logic | Weighted score: 60% technical + 40% macro sentiment |
-| Output | JSON `{ signal, confidence, disclaimer }` |
-
-- Runs as an independent Render service
-- Called via Render internal private network from Rails — AI endpoint not exposed publicly
-- Legal disclaimer injected server-side per Kobenzo requirements
-
----
-
-## Cloud Migration — AWS to Render
-
-**Context:** existing infrastructure was on AWS with expired credentials, decommissioned servers, and lost master keys. Full migration required from scratch.
-
-**Target — Render x3:**
-
-```
-┌─────────────────────────────────────────┐
-│            Render Dashboard             │
-├──────────────┬──────────────┬───────────┤
-│  Rails API   │  FastAPI AI  │ PostgreSQL│
-│  (Starter)   │  (Starter)   │ (Starter) │
-│  $7/month    │  $7/month    │ $7/month  │
-└──────────────┴──────────────┴───────────┘
-              Total: ~$21/month
-```
-
-**Why Render over AWS:**
-- Managed buildpacks — no Dockerfile maintenance for production
-- PostgreSQL backups with 7-day PITR out of the box
-- Environment variables via dashboard (replaces Secrets Manager)
-- No cold-start issues at current traffic volume
-
-**Migration steps:**
-
-```bash
-# Export from legacy server
-pg_dump --format=custom kobenzo > latest.dump   # 88KB
-
-# Create Render PostgreSQL service
-# → render.com → New PostgreSQL → Starter → kobenzo-db
-
-# Import
-pg_restore --no-acl --no-owner -d $RENDER_DATABASE_URL latest.dump
-
-# Set Rails env vars on Render
-DATABASE_URL=<render-internal-url>
-SECRET_KEY_BASE=<regenerated>
-TWILIO_SID=<value>
-SENDGRID_API_KEY=<value>
-
-# Deploy Rails from GitHub → Render auto-detects Ruby buildpack
-```
-
-**Local dev stack (Docker):**
-
-```bash
-docker-compose up -d
-
-# First run
-docker-compose exec backend bash -c \
-  "DISABLE_SPRING=1 bundle exec rails db:create db:migrate db:seed"
-
-# Test
-curl http://localhost:3000/api/v1/sessions/coins
-```
-
-Services: `backend` (Ruby 2.7.8 / Rails 6.1, port 3000) + `db` (PostgreSQL 15, persistent volume)
-
----
-
-## Production Stabilisation
-
-**React Native dependency conflicts:**
-
-3 private/broken packages. Fixed with `patch-package`:
-
-```bash
-npm install --legacy-peer-deps
-npx patch-package react-native-aes-crypto
-npx patch-package react-native-cloud-fs
-# patches committed — fix persists across environments
-```
-
-**JWT auth unblocked:**
-
-Discovered the Rails JWT implementation uses `secrets.yml`, not `credentials.yml.enc`. `RAILS_MASTER_KEY` was irrelevant for auth. This unblocked the entire dev environment.
-
----
-
-## Deliverables Status
-
-| Deliverable | Status |
-|---|---|
-| AI prediction module (FastAPI) | Done — deployed, tested, validated |
-| In-app prediction popup (React Native) | Done — integrated in TradingScreen |
-| Docker local dev environment | Done — functional with full migrations |
-| Render x3 deployment | In progress (Week 5) |
-| PostgreSQL migration | In progress (Week 5) |
-| Analysis history table + API | Planned (Week 6) |
-| Technical runbook | Planned (Week 7) |
-| Full handoff docs | Planned (Week 8) |
-
----
-
-## Ops Runbook (Excerpt)
-
-```bash
-# Restart Rails
-# Render Dashboard → kobenzo-rails → Manual Deploy
-
-# Roll back DB
-# Render Dashboard → kobenzo-db → Point-in-Time Recovery → pick timestamp
-
-# Rotate a key
-# Render Dashboard → kobenzo-rails → Environment → update → redeploy
-
-# Live logs
-# Render Dashboard → kobenzo-rails → Logs
-```
-
----
-
-## Stack
-
-```
-Frontend      React Native (TypeScript) — Android/iOS
-Backend API   Ruby on Rails 6.1 — REST, JWT auth
-AI Service    FastAPI (Python) — async, self-contained prediction service
-Database      PostgreSQL 15 — Render managed, PITR backups
-DevOps        Docker (local) · Render (production) · GitHub (CI/CD)
-Security      JWT · env vars · Render internal network
-```
-
----
-
-*Internship: April–June 2026 · Kobenzo Wallet · Supervised by Landry Touba-Kobenzo*
-*No proprietary code included. Architecture details shared with supervisor knowledge.*
+**Internship:** Kobenzo Wallet, April-June 2026  
+**Role:** Software development intern, backend/API/cloud focus
