@@ -83,13 +83,13 @@ Beyond the backend service, the internship involved work across the existing Rea
 ## Technology Stack
 
 ```text
-Mobile       React Native
-Backend      Ruby on Rails
-AI service   Python · FastAPI
-Database     PostgreSQL
-Data         Binance public API · pandas-ta · RSS feeds
-Infra        Render · Docker · Git/GitHub
-Auth         JWT-based application authentication
+Mobile            React Native
+Backend           Ruby on Rails
+Analysis service  Python · FastAPI
+Database          PostgreSQL
+Data              Binance public API · pandas-ta · RSS feeds
+Infra             Render · Docker · Git/GitHub
+Auth              JWT-based application authentication
 ```
 
 ## What I Learned
@@ -112,4 +112,4 @@ The goal is to demonstrate the technical scope of the internship without reprodu
 ---
 
 **Internship:** Kobenzo Wallet, April-June 2026  
-**Role:** Software development intern, backend/API/cloud focus
+**Role:** Software development intern, backend/API/deployment focus
